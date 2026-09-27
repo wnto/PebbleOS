@@ -129,6 +129,15 @@ pbl_clar_test(test_kernel_le_client
   MODULES rand
   SOURCES
     pebble/comm/ble/kernel_le_client/kernel_le_client.c
+  DEFINES CONFIG_BT_MAX_BLE_PAIRINGS=1
+)
+
+pbl_clar_test(test_kernel_le_client_multi
+  SOURCE test_kernel_le_client.c
+  MODULES rand
+  SOURCES
+    pebble/comm/ble/kernel_le_client/kernel_le_client.c
+  DEFINES CONFIG_BT_MAX_BLE_PAIRINGS=2
 )
 
 # Skipped for now; see pbl_test_broken() in tests/CMakeLists.txt.
