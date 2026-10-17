@@ -143,14 +143,19 @@ static void prv_add_ble_remote(struct pbl_bt_device_internal *device, struct pbl
   StoredRemote *remote = stored_remote_create();
   remote->ble.bonding = *id;
   prv_copy_device_name_with_fallback(remote, name);
-  add_remote(data, remote);
+  // Sorted by prv_add_ble_remotes(), once the connections are known.
+  data->remote_list_head = list_prepend(data->remote_list_head, &remote->list_node);
 }
 
 static void prv_add_ble_remotes(SettingsBluetoothData *data) {
   bt_persistent_storage_for_each_ble_pairing(prv_add_ble_remote, data);
 
-  StoredRemote *remote = (StoredRemote *)data->remote_list_head;
-  while (remote) {
+  ListNode *unsorted = data->remote_list_head;
+  data->remote_list_head = nullptr;
+  while (unsorted) {
+    StoredRemote *remote = (StoredRemote *)unsorted;
+    unsorted = list_pop_head(unsorted);
+
     struct pbl_bt_sm_key irk;
     struct pbl_bt_device_internal device;
 
@@ -166,7 +171,8 @@ static void prv_add_ble_remotes(SettingsBluetoothData *data) {
 #endif
       bt_unlock();
     }
-    remote = (StoredRemote *)remote->list_node.next;
+    // Connected phones are sorted first.
+    add_remote(data, remote);
   }
 }
 
