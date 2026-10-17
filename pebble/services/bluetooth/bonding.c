@@ -2,8 +2,10 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
 #include <pbl/bluetooth/bonding_sync.h>
+#include <pbl/bluetooth/gap_le_device_name.h>
 #include <pbl/bluetooth/types.h>
 #include <pbl/kernel/malloc.h>
+#include <pbl/kernel/work.h>
 #include <pbl/logging/logging.h>
 #include <pbl/services/bluetooth/bluetooth_persistent_storage.h>
 #include <pbl/services/bluetooth/local_addr.h>
@@ -23,6 +25,8 @@ typedef struct {
 
 static void prv_finalize_create_bonding(pbl_bt_bonding_id_t bonding_id,
                                         const struct pbl_bt_addr *addr, bool is_gateway) {
+  struct pbl_bt_addr *name_addr = nullptr;
+
   bt_lock();
   GAPLEConnection *connection = gap_le_connection_by_addr(addr);
   if (connection) {
@@ -33,11 +37,23 @@ static void prv_finalize_create_bonding(pbl_bt_bonding_id_t bonding_id,
       PBL_LOG_DBG("New bonding is not gateway?");
     }
 
+    // The name may have been read before there was a bonding to store it in (the Bluetooth
+    // settings read it as soon as a phone connects). Reading it again only stores a changed name,
+    // so store this one now.
+    if (connection->device_name) {
+      name_addr = pbl_zalloc_check(sizeof(*name_addr));
+      *name_addr = connection->device.address;
+    }
+
     gap_le_device_name_request(&connection->device);
   } else {
     PBL_LOG_ERR("Couldn't find connection for bonding!");
   }
   bt_unlock();
+
+  if (name_addr) {
+    pbl_sys_work_call(pbl_bt_store_device_name_kernelbg_cb, name_addr);
+  }
 }
 
 static void prv_finalize_create_bonding_cb(void *data) {
