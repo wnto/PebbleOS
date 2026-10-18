@@ -14,7 +14,11 @@ void watchface_handle_button_event(PebbleEvent *e);
 
 void watchface_set_default_install_id(AppInstallId id);
 
+//! The watchface to launch: the chosen one, or a fallback while it is missing.
 AppInstallId watchface_get_default_install_id(void);
+
+//! The watchface the user or the phone chose, even while it is missing.
+AppInstallId watchface_get_chosen_install_id(void);
 
 void watchface_launch_default(const CompositorTransition *animation);
 

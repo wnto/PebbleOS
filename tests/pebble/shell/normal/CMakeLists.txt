@@ -43,3 +43,15 @@ pbl_clar_test(test_dark_mode_updater
     pebble/shell/normal/dark_mode_updater.c
     tests/fakes/fake_rtc.c
 )
+
+pbl_clar_test(test_watchface_default
+  MODULES settings time rand
+  SOURCES
+    pebble/services/blob_db/prefs_db.c
+    pebble/shell/normal/prefs.c
+    tests/stubs/stubs_system_resource.c
+    tests/fakes/fake_accel_service.c
+    tests/fakes/fake_rtc.c
+  DEFINES CONFIG_SERVICE_LIGHT_DARK_THRESHOLD=0 CONFIG_SERVICE_ACCEL_MANAGER_DEFAULT_SENSITIVITY=55
+  OVERRIDES dummy_board
+)
