@@ -272,6 +272,8 @@ static uint8_t s_quick_launch_setup_opened = 0;
 
 #define PREF_KEY_DEFAULT_WATCHFACE "watchface"
 static Uuid s_default_watchface = UUID_INVALID_INIT;
+// Not a pref: the default watchface couldn't be fetched, so a fallback stands in for it.
+static bool s_default_watchface_unavailable = false;
 
 #define PREF_KEY_WELCOME_VERSION "welcomeVersion"
 static uint8_t s_welcome_version = 0;
@@ -2006,7 +2008,12 @@ void quick_launch_combo_up_down_set_enabled(bool enabled) {
 void watchface_set_default_install_id(AppInstallId app_id) {
   Uuid uuid;
   app_install_get_uuid_for_install_id(app_id, &uuid);
+  s_default_watchface_unavailable = false;
   prv_pref_set(PREF_KEY_DEFAULT_WATCHFACE, &uuid, sizeof(uuid));
+}
+
+void watchface_set_default_unavailable(bool unavailable) {
+  s_default_watchface_unavailable = unavailable;
 }
 
 void welcome_set_welcome_version(uint8_t version) {
@@ -2051,9 +2058,9 @@ AppInstallId watchface_get_chosen_install_id(void) {
 
 AppInstallId watchface_get_default_install_id(void) {
   // The chosen watchface stays the default while it is missing, e.g. while the phone sends the app
-  // list again: a fallback only stands in for it.
+  // list again, or can't be fetched without a phone: a fallback only stands in for it.
   const AppInstallId app_id = watchface_get_chosen_install_id();
-  if (prv_is_visible_watchface(app_id)) {
+  if (!s_default_watchface_unavailable && prv_is_visible_watchface(app_id)) {
     return app_id;
   }
   return prv_get_fallback_watchface_install_id();

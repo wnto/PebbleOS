@@ -3,6 +3,8 @@
 
 #include "watchface.h"
 
+#include <inttypes.h>
+
 #include <pbl/kernel/fatal.h>
 #include <pbl/logging/logging.h>
 #include <pbl/services/compositor/compositor_transitions.h>
@@ -262,9 +264,48 @@ static void prv_watchface_configure_click_handlers(void) {
   prv_configure_click_handler(BUTTON_ID_BACK, prv_dismiss_timeline_peek);
 }
 
+//! Launch the default watchface again if a fallback stands in for it, from a watchface only, so as
+//! not to close what the user has open.
+static void prv_restore_default(void) {
+  if (low_power_is_active()) {
+    return;
+  }
+  const AppInstallId current_id = app_manager_get_current_app_id();
+  const AppInstallId default_id = watchface_get_default_install_id();
+  if (current_id != default_id && app_install_is_watchface(current_id)) {
+    PBL_LOG_DBG("Restoring the default watchface (id %" PRId32 ")", default_id);
+    watchface_launch_default(nullptr);
+  }
+}
+
+static void prv_app_available(const AppInstallId install_id, void *data) {
+  // E.g. the phone sending the app list again.
+  if (install_id == watchface_get_chosen_install_id()) {
+    watchface_set_default_unavailable(false);
+    prv_restore_default();
+  }
+}
+
+static const AppInstallCallback s_app_install_callbacks[NUM_INSTALL_EVENT_TYPES] = {
+  [APP_AVAILABLE] = prv_app_available,
+};
+
+static AppInstallCallbackNode s_app_install_callback_node = {
+  .callbacks = s_app_install_callbacks,
+};
+
+void watchface_handle_comm_session_event(const PebbleCommSessionEvent *event) {
+  // A phone to fetch the default watchface from.
+  if (event->is_open && event->is_system) {
+    watchface_set_default_unavailable(false);
+    prv_restore_default();
+  }
+}
+
 void watchface_init(void) {
   click_manager_init(&s_click_manager);
   prv_watchface_configure_click_handlers();
+  app_install_register_callback(&s_app_install_callback_node);
 }
 
 void watchface_handle_button_event(PebbleEvent *e) {

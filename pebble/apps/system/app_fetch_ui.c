@@ -188,9 +188,9 @@ static void prv_app_fetch_failure(AppFetchUIData *data, uint8_t error_code) {
   if ((watchface_get_default_install_id() == data->install_entry.install_id) &&
       app_install_entry_is_watchface(&data->install_entry)) {
     // We failed to fetch a watchface and it was our default.
-    // Invalidate it and it will be reassigned to one that exists next time around.
-    PBL_LOG_WRN("Default watchface fetch failed, setting INVALID as default");
-    watchface_set_default_install_id(INSTALL_ID_INVALID);
+    // A fallback stands in for it until it can be fetched again.
+    PBL_LOG_WRN("Default watchface fetch failed, falling back until it can be fetched");
+    watchface_set_default_unavailable(true);
   } else if ((worker_manager_get_default_install_id() == data->install_entry.install_id) &&
              app_install_entry_has_worker(&data->install_entry)) {
     // We failed to fetch a worker and it was our default.

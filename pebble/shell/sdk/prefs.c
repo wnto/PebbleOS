@@ -146,6 +146,13 @@ void watchface_set_default_install_id(AppInstallId app_id) {
   pbl_mutex_unlock(&s_mutex);
 }
 
+void watchface_set_default_unavailable(bool unavailable) {
+  // The SDK shell forgets a default watchface it can't fetch.
+  if (unavailable) {
+    watchface_set_default_install_id(INSTALL_ID_INVALID);
+  }
+}
+
 static bool prv_set_default_any_watchface_enumerate_callback(AppInstallEntry *entry, void *data) {
   if (!app_install_entry_is_watchface(entry) || app_install_entry_is_hidden(entry)) {
     return true; // continue search

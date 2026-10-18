@@ -163,6 +163,21 @@ void test_watchface_default__missing_chosen_stays_chosen(void) {
   cl_assert_equal_i(watchface_get_default_install_id(), PHONE_FACE_ID);
 }
 
+void test_watchface_default__unavailable_until_cleared(void) {
+  watchface_set_default_unavailable(true);
+  cl_assert_equal_i(watchface_get_default_install_id(), APP_ID_KICKSTART);
+  cl_assert_equal_i(watchface_get_chosen_install_id(), PHONE_FACE_ID);
+
+  watchface_set_default_unavailable(false);
+  cl_assert_equal_i(watchface_get_default_install_id(), PHONE_FACE_ID);
+}
+
+void test_watchface_default__choosing_clears_unavailable(void) {
+  watchface_set_default_unavailable(true);
+  watchface_set_default_install_id(PHONE_FACE_ID);
+  cl_assert_equal_i(watchface_get_default_install_id(), PHONE_FACE_ID);
+}
+
 void test_watchface_default__fallback_without_kickstart(void) {
   prv_set_installed(PHONE_FACE_ID, false);
   prv_set_installed(APP_ID_KICKSTART, false);
