@@ -46,6 +46,15 @@
 // art is showing, with the stock layout otherwise.
 #define MUSIC_ROUND_MEDIA_LAYOUT (PBL_ROUND && MUSIC_ALBUM_ART_SUPPORTED)
 
+// On the large rect display (emery) the stock layout uses a big clock and larger text, so it can
+// be read at a glance.
+#define MUSIC_BIG_TEXT (PBL_RECT && MUSIC_ALBUM_ART_SUPPORTED)
+#if MUSIC_BIG_TEXT
+#define BIG_CLOCK_HEIGHT 34
+// LECO glyphs sit low in their line box; lift them so they hug the top edge.
+#define BIG_CLOCK_LIFT 4
+#endif
+
 #if PBL_ROUND
 // Unified round media layout: a full-screen backdrop, a progress arc along the bezel whose gap
 // hugs the action bar, a centred artist / title / times stack across the widest band of the
@@ -145,24 +154,24 @@ static const MusicAppSizeConfig s_music_size_config_medium = {
 };
 
 static const MusicAppSizeConfig s_music_size_config_large = {
-  .music_time_font_key = FONT_KEY_GOTHIC_18_BOLD,
+  .music_time_font_key = PBL_IF_RECT_ELSE(FONT_KEY_GOTHIC_24_BOLD, FONT_KEY_GOTHIC_18_BOLD),
   .no_music_font_key = FONT_KEY_GOTHIC_28,
   .horizontal_margin = PBL_IF_RECT_ELSE(10, 30),
 
   .artist_field =
       {
-        .origin_y = PBL_IF_RECT_ELSE(30, 48),
-        .size_h = 21,
+        .origin_y = PBL_IF_RECT_ELSE(36, 48),
+        .size_h = PBL_IF_RECT_ELSE(28, 21),
       },
   .title_field =
       {
-        .origin_y = PBL_IF_RECT_ELSE(60, 72),
-        .size_h = 80,
+        .origin_y = PBL_IF_RECT_ELSE(66, 72),
+        .size_h = PBL_IF_RECT_ELSE(76, 80),
       },
   .time_field =
       {
         .origin_y = PBL_IF_RECT_ELSE(146, 158),
-        .size_h = 20,
+        .size_h = PBL_IF_RECT_ELSE(26, 20),
       },
 
   .cassette_rect = {{0, -8}, {43, 28}},
@@ -171,8 +180,8 @@ static const MusicAppSizeConfig s_music_size_config_large = {
 
   .track_field =
       {
-        .origin_y = PBL_IF_RECT_ELSE(168, 182),
-        .size_h = 10,
+        .origin_y = PBL_IF_RECT_ELSE(174, 182),
+        .size_h = PBL_IF_RECT_ELSE(8, 10),
       },
   .track_corner_radius = 4,
 
@@ -245,6 +254,22 @@ static const int16_t BOUNCEBACK_OFFSET = 6;
 static const int16_t TITLE_BOUNDS_OFFSET = 5;
 static const int16_t ARTIST_BOUNDS_OFFSET = 3;
 static const int16_t TIME_BOUNDS_OFFSET = 2;
+
+static GFont prv_artist_font(void) {
+#if MUSIC_BIG_TEXT
+  return fonts_get_system_font(FONT_KEY_GOTHIC_28_BOLD);
+#else
+  return system_theme_get_font_for_default_size(TextStyleFont_Header);
+#endif
+}
+
+static GFont prv_title_font(void) {
+#if MUSIC_BIG_TEXT
+  return fonts_get_system_font(FONT_KEY_GOTHIC_36);
+#else
+  return system_theme_get_font_for_default_size(TextStyleFont_Subtitle);
+#endif
+}
 
 static const uint32_t VOLUME_REPEAT_INTERVAL_MS = 400;
 static const uint32_t ACTION_BAR_TIMEOUT_MS = 2000;
@@ -329,6 +354,9 @@ typedef struct {
   // Stock TextLayer render, used for the artist/title layers off album art; over art we draw them
   // ourselves (outlined artist, scrolling title).
   LayerUpdateProc orig_text_update_proc;
+#if MUSIC_BIG_TEXT
+  LayerUpdateProc orig_status_update_proc;
+#endif
   // Separate subscription for preference changes, so toggling "Show Album Art" from the phone while
   // the app is open flips the UI immediately instead of only on the next app open.
   EventServiceInfo pref_change_event_info;
@@ -1210,6 +1238,35 @@ static void prv_title_update_proc(Layer *layer, GContext *ctx) {
 #endif
 }
 
+#if MUSIC_BIG_TEXT
+//! The stock layout draws a large clock; over album art the stock status bar is kept.
+static void prv_big_clock_update_proc(Layer *layer, GContext *ctx) {
+  MusicAppData *data = app_state_get_user_data();
+  if (prv_use_media_layout(data)) {
+    data->orig_status_update_proc(layer, ctx);
+    return;
+  }
+  char time[TITLE_TEXT_BUFFER_SIZE];
+  clock_copy_time_string(time, sizeof(time));
+  const GFont font = fonts_get_system_font(
+      clock_is_24h_style() ? FONT_KEY_LECO_32_BOLD_NUMBERS : FONT_KEY_LECO_26_BOLD_NUMBERS_AM_PM);
+  graphics_context_set_text_color(ctx, system_theme_get_fg_color());
+  GRect box = layer->bounds;
+  box.origin.y -= BIG_CLOCK_LIFT;
+  box.size.h += BIG_CLOCK_LIFT;
+  graphics_draw_text(ctx, time, font, box, GTextOverflowModeTrailingEllipsis, GTextAlignmentCenter,
+                     nullptr);
+}
+
+//! The big clock needs a taller frame than the stock status bar.
+static void prv_big_clock_set_frame(MusicAppData *data) {
+  GRect frame = data->status_layer.layer.frame;
+  frame.size.h = prv_use_media_layout(data) ? STATUS_BAR_LAYER_LARGE_BOLD_HEIGHT : BIG_CLOCK_HEIGHT;
+  layer_set_frame(&data->status_layer.layer, &frame);
+  layer_set_bounds(&data->status_layer.layer, &GRect(0, 0, frame.size.w, frame.size.h));
+}
+#endif
+
 #if MUSIC_ROUND_MEDIA_LAYOUT
 static void prv_round_clock_update_proc(Layer *layer, GContext *ctx) {
   MusicAppData *data = app_state_get_user_data();
@@ -1454,8 +1511,7 @@ static void prv_title_restore(MusicAppData *data) {
   prv_title_marquee_stop(data);
   data->title_marquee_span = 0;
   const GRect title_rect = prv_title_rect();
-  text_layer_set_font(&data->title_text_layer,
-                      system_theme_get_font_for_default_size(TextStyleFont_Subtitle));
+  text_layer_set_font(&data->title_text_layer, prv_title_font());
   text_layer_set_overflow_mode(&data->title_text_layer, GTextOverflowModeFill);
   text_layer_set_text_alignment(&data->title_text_layer,
                                 PBL_IF_RECT_ELSE(GTextAlignmentLeft, GTextAlignmentRight));
@@ -1481,8 +1537,7 @@ static void prv_artist_setup_art(MusicAppData *data) {
 // Restore the artist to its stock layout for the no-art screen.
 static void prv_artist_restore(MusicAppData *data) {
   const GRect ar = prv_artist_rect();
-  text_layer_set_font(&data->artist_text_layer,
-                      system_theme_get_font_for_default_size(TextStyleFont_Header));
+  text_layer_set_font(&data->artist_text_layer, prv_artist_font());
   text_layer_set_overflow_mode(&data->artist_text_layer, GTextOverflowModeFill);
   text_layer_set_text_alignment(&data->artist_text_layer,
                                 PBL_IF_RECT_ELSE(GTextAlignmentLeft, GTextAlignmentRight));
@@ -1558,6 +1613,9 @@ static void prv_apply_art_appearance(MusicAppData *data) {
   }
 #endif
   status_bar_layer_set_mode(&data->status_layer, clock_mode);
+#if MUSIC_BIG_TEXT
+  prv_big_clock_set_frame(data);
+#endif
 #if MUSIC_ROUND_MEDIA_LAYOUT
   const GRect clock_frame = GRect(0, ART_ROUND_CLOCK_Y, PBL_DISPLAY_WIDTH, 30);
   layer_set_frame(&data->status_layer.layer, &clock_frame);
@@ -1596,7 +1654,7 @@ static void prv_init_ui(Window *window) {
 
   prv_configure_music_text_layer(&data->artist_text_layer, data->artist_buffer, &artist_rect,
                                  ARTIST_BOUNDS_OFFSET, ARTIST_TITLE_TEXT_ALIGNMENT,
-                                 system_theme_get_font_for_default_size(TextStyleFont_Header));
+                                 prv_artist_font());
   layer_add_child(&data->window.layer, &data->artist_text_layer.layer);
 
   prv_configure_music_text_layer(&data->position_text_layer, data->position_buffer, &time_rect,
@@ -1611,7 +1669,7 @@ static void prv_init_ui(Window *window) {
 
   prv_configure_music_text_layer(&data->title_text_layer, data->title_buffer, &title_rect,
                                  TITLE_BOUNDS_OFFSET, ARTIST_TITLE_TEXT_ALIGNMENT,
-                                 system_theme_get_font_for_default_size(TextStyleFont_Subtitle));
+                                 prv_title_font());
   text_layer_set_line_spacing_delta(&data->title_text_layer, -2);
 
   layer_add_child(&data->window.layer, &data->title_text_layer.layer);
@@ -1680,6 +1738,12 @@ static void prv_init_ui(Window *window) {
   status_layer_frame.size.w = STATUS_BAR_LAYER_WIDTH;
   layer_set_frame(&status_layer->layer, &status_layer_frame);
   status_bar_layer_set_colors(&data->status_layer, GColorClear, GColorBlack);
+#if MUSIC_BIG_TEXT
+  data->orig_status_update_proc = status_layer->layer.update_proc;
+  layer_set_update_proc(&status_layer->layer, prv_big_clock_update_proc);
+  status_layer->layer.property_changed_proc = nullptr;
+  prv_big_clock_set_frame(data);
+#endif
   layer_add_child(&data->window.layer, &status_layer->layer);
 
   music_get_pos(&data->track_pos, &data->track_length);

@@ -199,8 +199,14 @@ uint16_t time_ms(time_t *tloc, uint16_t *out_ms) {
   return 0;
 }
 
+static bool s_clock_24h;
+
+bool clock_is_24h_style(void) {
+  return s_clock_24h;
+}
+
 void clock_copy_time_string(char *buffer, uint8_t size) {
-  strncpy(buffer, "12:00 PM", size);
+  strncpy(buffer, s_clock_24h ? "14:05" : "12:00 PM", size);
 }
 
 // Mirror the real system theme font table for the default content size, so
@@ -243,6 +249,7 @@ GContext *graphics_context_get_current_context(void) {
 }
 
 void test_music__initialize(void) {
+  s_clock_24h = false;
   s_music_title[0] = '\0';
   s_music_artist[0] = '\0';
   s_music_play_state = MusicPlayStateUnknown;
@@ -325,6 +332,18 @@ static void prv_receive_album_art(void) {
 //////////////////////
 
 void test_music__playing(void) {
+  prv_set_now_playing("Just Like Heaven", "The Cure");
+  s_music_play_state = MusicPlayStatePlaying;
+  s_music_track_pos_ms = 75 * 1000;
+  s_music_track_length_ms = 245 * 1000;
+  s_music_progress_supported = true;
+
+  prv_launch_app_and_render();
+  cl_check(gbitmap_pbi_eq(&s_ctx.dest_bitmap, TEST_PBI_FILE));
+}
+
+void test_music__playing_24h(void) {
+  s_clock_24h = true;
   prv_set_now_playing("Just Like Heaven", "The Cure");
   s_music_play_state = MusicPlayStatePlaying;
   s_music_track_pos_ms = 75 * 1000;
